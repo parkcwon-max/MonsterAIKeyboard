@@ -1,0 +1,56 @@
+#!/bin/sh
+
+# Ensure script is executed from the directory it is in
+DIR="$(cd "$(dirname "$0")" && pwd)"
+cd "$DIR"
+
+# Find a Java executable
+if [ -n "$JAVA_HOME" ] ; then
+    JAVACMD="$JAVA_HOME/bin/java"
+else
+    JAVACMD="java"
+fi
+
+# Ensure gradle-wrapper.jar exists
+WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
+if [ ! -f "$WRAPPER_JAR" ]; then
+    echo "gradle-wrapper.jar not found! Downloading..."
+    mkdir -p gradle/wrapper
+    
+    # Parse gradle version from gradle-wrapper.properties
+    GRADLE_VERSION="8.4"
+    if [ -f "gradle/wrapper/gradle-wrapper.properties" ]; then
+        GRADLE_VERSION=$(grep "distributionUrl" gradle/wrapper/gradle-wrapper.properties | sed -e 's/.*-\([0-9.]*\)-.*/\1/')
+    fi
+    if [ -z "$GRADLE_VERSION" ]; then
+        GRADLE_VERSION="8.4"
+    fi
+    
+    # Try multiple URLs for raw jar download
+    URL1="https://raw.githubusercontent.com/gradle/gradle/v${GRADLE_VERSION}/gradle/wrapper/gradle-wrapper.jar"
+    URL2="https://raw.githubusercontent.com/gradle/gradle/v${GRADLE_VERSION}.0/gradle/wrapper/gradle-wrapper.jar"
+    URL3="https://raw.githubusercontent.com/gradle/gradle/v8.4.0/gradle/wrapper/gradle-wrapper.jar"
+    
+    DOWNLOAD_SUCCESS=false
+    for URL in "$URL1" "$URL2" "$URL3"; do
+        echo "Trying to download from $URL..."
+        if command -v curl >/dev/null 2>&1; then
+            curl -sSL -f -o "$WRAPPER_JAR" "$URL" && DOWNLOAD_SUCCESS=true
+        elif command -v wget >/dev/null 2>&1; then
+            wget -q -O "$WRAPPER_JAR" "$URL" && DOWNLOAD_SUCCESS=true
+        fi
+        if [ "$DOWNLOAD_SUCCESS" = true ]; then
+            echo "Successfully downloaded gradle-wrapper.jar!"
+            break
+        fi
+    done
+    
+    if [ "$DOWNLOAD_SUCCESS" = false ]; then
+        echo "Error: Failed to download gradle-wrapper.jar."
+        echo "Please place the official gradle-wrapper.jar file in gradle/wrapper/ manually."
+        exit 1
+    fi
+fi
+
+# Execute gradle-wrapper.jar
+exec "$JAVACMD" -Xmx64m -Xms64m -jar "$WRAPPER_JAR" "$@"
